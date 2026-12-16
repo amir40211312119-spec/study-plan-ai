@@ -1,8 +1,8 @@
-
+here
 {
   "appId": "ir.studyplan.ai",
   "appName": "Study Plan AI",
-  "webDir": "www",
+  "webDir": "WWW",
   "plugins": {
     "CapacitorHttp": {
       "enabled": true
