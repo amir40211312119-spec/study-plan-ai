@@ -1,16 +1,156 @@
-{
-  "name": "study-plan-ai",
-  "version": "1.0.0",
-  "private": true,
-  "scripts": {
-    "build": "echo Web files ready"
-  },
-  "dependencies": {
-    "@capacitor/core": "^8.0.0",
-    "@capacitor/android": "^8.0.0",
-    "@capacitor/app": "^8.0.0"
-  },
-  "devDependencies": {
-    "@capacitor/cli": "^8.0.0"
-  }
-}
+
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Add Android
+        run: npx cap add android
+
+      - name: Install icon generator
+        run: npm install --no-save @capacitor/assets
+
+      - name: Generate Android app icons
+        run: |
+          mkdir -p assets
+          cp porop.png assets/icon.png
+          npx capacitor-assets generate --android --assetPath assets
+
+      - name: Add Android permissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          p = Path("android/app/src/main/AndroidManifest.xml")
+          s = p.read_text()
+
+          permissions = """
+              <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.RECORD_AUDIO" />
+              <uses-permission android:name="android.permission.READ_CALENDAR" />
+              <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
+              <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+              <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
+              <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+          """
+
+          if "android.permission.RECORD_AUDIO" not in s:
+              match = re.search(r'(?m)^\s*<application\b', s)
+              if not match:
+                  raise RuntimeError("Application tag not found")
+              s = s[:match.start()] + permissions + s[match.start():]
+              p.write_text(s)
+          PY
+
+      - name: Configure signing and version
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/study-plan-release.jks
+
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+
+          version_code = int(os.environ["GITHUB_RUN_NUMBER"]) + 1
+          version_name = f"1.0.{version_code}"
+
+          s, count = re.subn(
+              r'versionCode\s+\d+',
+              f'versionCode {version_code}',
+              s,
+              count=1
+          )
+          if count != 1:
+              raise RuntimeError("versionCode not found")
+
+          s, count = re.subn(
+              r'versionName\s+["\'][^"\']+["\']',
+              f'versionName "{version_name}"',
+              s,
+              count=1
+          )
+          if count != 1:
+              raise RuntimeError("versionName not found")
+
+          signing = """
+              signingConfigs {
+                  release {
+                      storeFile file("study-plan-release.jks")
+                      storeType "PKCS12"
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias "studyplan"
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          """
+
+          if "signingConfigs {" in s:
+              raise RuntimeError("Signing config already exists")
+
+          if not re.search(r'buildTypes\s*\{', s):
+              raise RuntimeError("buildTypes block not found")
+
+          s = re.sub(
+              r'buildTypes\s*\{',
+              signing + '\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.release\n        }',
+              s,
+              count=1
+          )
+
+          p.write_text(s)
+          print("Version:", version_name)
+          print("Version code:", version_code)
+          PY
+
+      - name: Sync Android
+        run: npx cap sync android
+
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Study-Plan-AI-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
