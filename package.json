@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -79,7 +78,14 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           GITHUB_RUN_NUMBER: ${{ github.run_number }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/study-plan-release.jks
+          set -e
+
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Keystore secret is missing"
+            exit 1
+          fi
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/study-plan-release.jks
 
           python3 - <<'PY'
           import os
@@ -102,7 +108,7 @@ jobs:
               raise RuntimeError("versionCode not found")
 
           s, count = re.subn(
-              r'versionName\s+["\'][^"\']+["\']',
+              r'versionName\s+[\'"][^\'"]+[\'"]',
               f'versionName "{version_name}"',
               s,
               count=1
@@ -130,12 +136,18 @@ jobs:
 
           s = re.sub(
               r'buildTypes\s*\{',
-              signing + '\n    buildTypes {\n        debug {\n            signingConfig signingConfigs.release\n        }',
+              signing + '''
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.release
+                  }
+              ''',
               s,
               count=1
           )
 
           p.write_text(s)
+
           print("Version:", version_name)
           print("Version code:", version_code)
           PY
