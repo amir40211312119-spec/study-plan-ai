@@ -31,6 +31,12 @@ jobs:
       - name: Add Android
         run: npx cap add android
 
+      - name: Generate Android app icons
+        run: |
+          mkdir -p assets
+          cp porop.png assets/icon.png
+          npx --yes @capacitor/assets generate --android --assetPath assets
+
       - name: Add Android permissions
         run: |
           python3 - <<'PY'
