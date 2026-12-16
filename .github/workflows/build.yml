@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -85,6 +86,16 @@ jobs:
             exit 1
           fi
 
+          if [ -z "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "Keystore password secret is missing"
+            exit 1
+          fi
+
+          if [ -z "$ANDROID_KEY_PASSWORD" ]; then
+            echo "Key password secret is missing"
+            exit 1
+          fi
+
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/study-plan-release.jks
 
           python3 - <<'PY'
@@ -156,6 +167,9 @@ jobs:
         run: npx cap sync android
 
       - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           cd android
           chmod +x gradlew
