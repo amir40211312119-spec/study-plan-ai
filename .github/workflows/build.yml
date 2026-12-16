@@ -1,3 +1,4 @@
+
 name: Build Android APK
 
 on:
@@ -31,11 +32,14 @@ jobs:
       - name: Add Android
         run: npx cap add android
 
+      - name: Install icon generator
+        run: npm install --no-save @capacitor/assets
+
       - name: Generate Android app icons
         run: |
           mkdir -p assets
           cp porop.png assets/icon.png
-          npx --yes @capacitor/assets generate --android --assetPath assets
+          npx capacitor-assets generate --android --assetPath assets
 
       - name: Add Android permissions
         run: |
