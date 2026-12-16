@@ -1,4 +1,3 @@
-
 name: Build Android APK
 
 on:
@@ -70,6 +69,87 @@ jobs:
                   raise RuntimeError("Application tag not found")
               s = s[:match.start()] + permissions + s[match.start():]
               p.write_text(s)
+          PY
+
+      - name: Configure signing and version
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          GITHUB_RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          set -e
+
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Keystore secret is missing"
+            exit 1
+          fi
+
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/study-plan-release.jks
+
+          python3 - <<'PY'
+          import os
+          import re
+          from pathlib import Path
+
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+
+          version_code = int(os.environ["GITHUB_RUN_NUMBER"]) + 1
+          version_name = f"1.0.{version_code}"
+
+          s, count = re.subn(
+              r'versionCode\s+\d+',
+              f'versionCode {version_code}',
+              s,
+              count=1
+          )
+          if count != 1:
+              raise RuntimeError("versionCode not found")
+
+          s, count = re.subn(
+              r'versionName\s+[\'"][^\'"]+[\'"]',
+              f'versionName "{version_name}"',
+              s,
+              count=1
+          )
+          if count != 1:
+              raise RuntimeError("versionName not found")
+
+          signing = """
+              signingConfigs {
+                  release {
+                      storeFile file("study-plan-release.jks")
+                      storeType "PKCS12"
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias "studyplan"
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+          """
+
+          if "signingConfigs {" in s:
+              raise RuntimeError("Signing config already exists")
+
+          if not re.search(r'buildTypes\s*\{', s):
+              raise RuntimeError("buildTypes block not found")
+
+          s = re.sub(
+              r'buildTypes\s*\{',
+              signing + '''
+              buildTypes {
+                  debug {
+                      signingConfig signingConfigs.release
+                  }
+              ''',
+              s,
+              count=1
+          )
+
+          p.write_text(s)
+
+          print("Version:", version_name)
+          print("Version code:", version_code)
           PY
 
       - name: Sync Android
