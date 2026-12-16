@@ -15099,5 +15099,32 @@ async function studyQuickRun2(i,text,R0){
 try{studyQuickMount();studyQuickPosition()}catch(e){}
 </script>
 <script id="study-quick-idle-dim">(function(){let timer=0;function wake(){const f=document.getElementById('studyQuickFab');if(!f)return;f.classList.remove('sq-idle');clearTimeout(timer);timer=setTimeout(()=>{if(!SQ.open&&!SQ.bub&&!document.getElementById('studyQuickSel'))f.classList.add('sq-idle')},5000)}window.sqIdleWake=wake;document.addEventListener('pointerdown',e=>{if(e.target?.closest?.('#studyQuickFab'))wake()},true);document.addEventListener('click',e=>{if(e.target?.closest?.('#studyQuickFab'))wake()},true);const mo=new MutationObserver(()=>{const f=document.getElementById('studyQuickFab');if(f&&!f.dataset.idleReady){f.dataset.idleReady='1';wake()}});mo.observe(document.body,{childList:true,subtree:true});window.addEventListener('resize',()=>{try{studyQuickPosition()}catch(_){}})})();</script>
+
+<script>
+(function () {
+  function connectBackButton() {
+    const Cap = window.Capacitor;
+
+    if (!Cap || typeof Cap.registerPlugin !== "function") return;
+
+    const App = Cap.registerPlugin("App");
+
+    App.addListener("backButton", () => {
+      if (typeof window.appBack === "function") {
+        if (window.appBack()) return;
+      }
+
+      App.exitApp();
+    });
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", connectBackButton);
+  } else {
+    connectBackButton();
+  }
+})();
+</script>
+
 </body>
 </html>
