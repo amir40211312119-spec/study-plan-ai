@@ -1,7 +1,7 @@
 
 {
   "appId": "ir.studyplan.ai",
-  "appName": "درسیکا",
+  "appName": "درسیکا پلاس",
   "webDir": "www",
   "plugins": {
     "CapacitorHttp": {
